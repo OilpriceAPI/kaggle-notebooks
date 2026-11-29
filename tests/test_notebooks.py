@@ -53,13 +53,26 @@ class FakeClient:
             {"method": method, "path": path, "params": params, "timeout": timeout}
         )
         symbol = params["by_code"]
+        unit_by_symbol = {
+            "NATURAL_GAS_WAHA": "mmbtu",
+            "NATURAL_GAS_USD": "mmbtu",
+            "HEATING_OIL_USD": "gallon",
+        }
+        unit = unit_by_symbol.get(symbol, "barrel")
         if path == "/v1/prices/latest":
+            latest_price = {
+                "WTI_USD": 80.0,
+                "BRENT_CRUDE_USD": 84.0,
+                "NATURAL_GAS_WAHA": 1.45,
+                "NATURAL_GAS_USD": 2.95,
+                "HEATING_OIL_USD": 2.55,
+            }.get(symbol, 84.0)
             return {
                 "data": {
                     "code": symbol,
-                    "price": 80.0 if symbol == "WTI_USD" else 84.0,
+                    "price": latest_price,
                     "currency": "USD",
-                    "unit": "barrel",
+                    "unit": unit,
                     "source": "market_reporting",
                     "as_of": "2026-07-18T18:50:33Z",
                     "data_status": "current",
@@ -67,16 +80,24 @@ class FakeClient:
             }
         if path == "/v1/prices/historical":
             start = datetime(2026, 4, 20, tzinfo=timezone.utc)
-            offset = 0.0 if symbol == "WTI_USD" else 4.0
             records = []
             for day in range(90):
                 at = start + timedelta(days=day)
+                if symbol == "NATURAL_GAS_WAHA":
+                    px = -0.25 if day % 15 == 0 else 1.10 + (day % 7) * 0.08
+                elif symbol == "NATURAL_GAS_USD":
+                    px = 2.70 + (day % 7) * 0.06
+                elif symbol == "HEATING_OIL_USD":
+                    px = 2.35 + day * 0.002 + ((day % 7) - 3) * 0.01
+                else:
+                    offset = 0.0 if symbol == "WTI_USD" else 4.0
+                    px = 75.0 + offset + day * 0.05 + ((day % 7) - 3) * 0.3
                 records.append(
                     {
                         "code": symbol,
-                        "price": 75.0 + offset + day * 0.05 + ((day % 7) - 3) * 0.3,
+                        "price": round(px, 4),
                         "currency": "USD",
-                        "unit": "barrel",
+                        "unit": unit,
                         "source": "market_reporting",
                         "as_of": at.isoformat().replace("+00:00", "Z"),
                         "data_status": "current",
@@ -158,7 +179,7 @@ def run_notebook(path: Path, client_class) -> str:
             source = "".join(cell["source"])
             if source.startswith("%pip"):
                 continue
-            if cell["id"] in {"spread-fetch", "technical-fetch"}:
+            if cell["id"] in {"spread-fetch", "technical-fetch", "waha-fetch", "crack-fetch"}:
                 namespace["OilPriceAPI"] = client_class
             exec(compile(source, f"{path.name}:{cell['id']}", "exec"), namespace)
     return output.getvalue()
@@ -166,7 +187,7 @@ def run_notebook(path: Path, client_class) -> str:
 
 class NotebookContractTests(unittest.TestCase):
     def test_notebook_json_metadata_claims_and_outputs(self):
-        self.assertEqual(len(NOTEBOOKS), 2)
+        self.assertEqual(len(NOTEBOOKS), 4)
         forbidden = [
             re.compile("1,000" + r"\s+requests/month\s+free", re.IGNORECASE),
             re.compile("100" + r"\s+requests\s+\(lifetime\)", re.IGNORECASE),
@@ -245,7 +266,7 @@ class NotebookContractTests(unittest.TestCase):
                     source = "".join(cell["source"])
                     if source.startswith("%pip"):
                         continue
-                    if cell["id"] in {"spread-fetch", "technical-fetch"}:
+                    if cell["id"] in {"spread-fetch", "technical-fetch", "waha-fetch", "crack-fetch"}:
                         namespace["OilPriceAPI"] = FakeClient
                     exec(
                         compile(source, f"{path.name}:{cell['id']}", "exec"), namespace
@@ -369,7 +390,7 @@ class NotebookContractTests(unittest.TestCase):
             try:
                 package_kaggle.main()
                 metadata_files = sorted(Path(temp_dir).glob("*/kernel-metadata.json"))
-                self.assertEqual(len(metadata_files), 2)
+                self.assertEqual(len(metadata_files), 4)
                 for metadata_file in metadata_files:
                     metadata = json.loads(metadata_file.read_text())
                     self.assertFalse(metadata["is_private"])

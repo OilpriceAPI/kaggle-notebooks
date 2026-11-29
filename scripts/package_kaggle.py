@@ -19,6 +19,14 @@ PACKAGES = {
         "notebook": "02_oil_price_technical_analysis.ipynb",
         "title": "API-Timestamped Brent Technical Indicators",
     },
+    "oilpriceapi-waha-henry-hub-gas-basis": {
+        "notebook": "03_waha_henry_hub_gas_basis.ipynb",
+        "title": "Permian Waha vs. Henry Hub Natural Gas Basis",
+    },
+    "oilpriceapi-crude-diesel-crack-spread": {
+        "notebook": "04_crude_to_diesel_crack_spread_context.ipynb",
+        "title": "Crude-to-Diesel Crack Spread with Explicit Unit Conversion",
+    },
 }
 
 
