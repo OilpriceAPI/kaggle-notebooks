@@ -18,6 +18,18 @@ Product and access claims are governed by the [versioned OilPriceAPI product-fac
 - Kaggle URL: https://www.kaggle.com/code/kwaldman/oil-price-technical-analysis
 - Method: strict latest and history GET requests plus descriptive SMA, EMA, RSI, and return-volatility calculations
 
+### Permian Waha vs. Henry Hub Natural Gas Basis
+
+- Repository: [03_waha_henry_hub_gas_basis.ipynb](03_waha_henry_hub_gas_basis.ipynb)
+- Kaggle slug: `kwaldman/oilpriceapi-waha-henry-hub-gas-basis`
+- Method: strict latest and history GET requests comparing `NATURAL_GAS_WAHA` and `NATURAL_GAS_USD`, aligned by API observation date with negative-price day counts and descriptive basis statistics
+
+### Crude-to-Diesel Crack Spread with Explicit Unit Conversion
+
+- Repository: [04_crude_to_diesel_crack_spread_context.ipynb](04_crude_to_diesel_crack_spread_context.ipynb)
+- Kaggle slug: `kwaldman/oilpriceapi-crude-diesel-crack-spread`
+- Method: strict latest and history GET requests aligning `WTI_USD` (USD/barrel) and `HEATING_OIL_USD` (explicitly converted from USD/gallon x 42 to USD/barrel) to compute the observed 1:1 diesel crack spread
+
 Both public Kaggle URLs currently require a republish receipt for this repository revision. Do not treat their displayed output as current unless the notebook shows its execution time and API timestamp fields.
 
 ## Runtime Contract

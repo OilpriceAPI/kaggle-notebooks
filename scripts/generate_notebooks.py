@@ -343,6 +343,168 @@ def notebook(slug: str, title: str, cells: List[Dict[str, Any]]) -> Dict[str, An
     }
 
 
+WAHA_INTRO = """# Permian Waha vs. Henry Hub Natural Gas Basis
+
+This notebook compares API-timestamped Permian Waha (`NATURAL_GAS_WAHA`) and
+Henry Hub (`NATURAL_GAS_USD`) records returned by OilPriceAPI and highlights
+days when Waha trades at a deep discount or negative price relative to Henry Hub.
+It is an educational analysis, not a trading signal or investment recommendation.
+
+- SDK: `oilpriceapi[pandas]==1.17.0`
+- Authentication: Kaggle Secrets label `OILPRICEAPI_KEY`
+- Access: latest prices work on every plan. Historical prices need a paid plan or
+  active trial; on other accounts the history request returns HTTP 402 and the
+  notebook shows the latest-price context, the API's explanation, and the
+  [pricing page](https://www.oilpriceapi.com/pricing?utm_source=kaggle&utm_medium=notebook&utm_campaign=history_gate).
+- Video walkthrough: [Why Permian Waha gas prices go negative](https://youtu.be/BbjwmtOOnew)
+- Guide: [Why Waha prices go negative](https://www.oilpriceapi.com/learn/permian-gas/why-waha-prices-go-negative)
+- [Reviewed product facts](https://api.oilpriceapi.com/product-facts.json) (contract 2026-07-18)
+- [Current API documentation](https://docs.oilpriceapi.com/api-reference/prices/latest)
+- [Data usage policy](https://www.oilpriceapi.com/legal/data-usage)
+
+Latest available values include API timestamps. Cadence, history depth, and access
+vary by source, market hours, dataset, and account entitlement. Stored outputs are
+cleared in the repository copy; every public result must show its execution time."""
+
+WAHA_FETCH = """api_key = get_api_key()
+with OilPriceAPI(api_key=api_key, timeout=30, max_retries=1, enable_telemetry=False) as client:
+    waha_latest, waha_records, history_notice = fetch_symbol(client, "NATURAL_GAS_WAHA")
+    hh_latest, hh_records, hh_notice = fetch_symbol(client, "NATURAL_GAS_USD")
+
+history_notice = history_notice or hh_notice
+HISTORY_AVAILABLE = history_notice is None
+print_context([waha_latest, hh_latest], [waha_records, hh_records])
+if history_notice:
+    print()
+    print(history_notice)"""
+
+WAHA_ANALYSIS = """waha = history_frame(waha_records).rename(columns={"price": "Waha"})
+hh = history_frame(hh_records).rename(columns={"price": "HenryHub"})
+
+for label, frame in (("Waha", waha), ("HenryHub", hh)):
+    if frame["currency"].nunique() != 1 or frame["unit"].nunique() != 1:
+        raise NotebookDataError(f"MIXED_UNITS: {label} records cannot be compared safely.")
+
+if waha["currency"].iloc[0] != hh["currency"].iloc[0] or waha["unit"].iloc[0] != hh["unit"].iloc[0]:
+    raise NotebookDataError("INCOMPATIBLE_UNITS: Waha and Henry Hub require explicit conversion before comparison.")
+
+basis = waha[["Waha"]].join(hh[["HenryHub"]], how="inner")
+if basis.empty:
+    raise NotebookDataError("EMPTY_RESPONSE: no aligned API dates were returned.")
+basis["Waha_Basis"] = basis["Waha"] - basis["HenryHub"]
+negative_days = int((basis["Waha"] < 0).sum())
+
+print(f"Aligned API dates: {len(basis)}")
+print(f"Negative Waha observation days in window: {negative_days}")
+print(f"Last aligned API date: {basis.index.max().date()}")
+print(basis.tail().to_string())"""
+
+WAHA_PLOT = """fig, (ax_price, ax_basis) = plt.subplots(2, 1, figsize=(12, 9), sharex=True)
+ax_price.plot(basis.index, basis["HenryHub"], label="Henry Hub (NATURAL_GAS_USD)", linewidth=2)
+ax_price.plot(basis.index, basis["Waha"], label="Waha (NATURAL_GAS_WAHA)", linewidth=2)
+ax_price.axhline(0, color="#4b5563", linestyle="--", linewidth=1)
+ax_price.set_ylabel(f"Price ({waha['currency'].iloc[0]}/{waha['unit'].iloc[0]})")
+ax_price.set_title("Henry Hub vs. Waha natural gas by API timestamp")
+ax_price.legend()
+
+ax_basis.plot(basis.index, basis["Waha_Basis"], color="#b45309", linewidth=2)
+ax_basis.axhline(0, color="#4b5563", linestyle="--", linewidth=1)
+ax_basis.set_ylabel(f"Waha - Henry Hub ({waha['currency'].iloc[0]}/{waha['unit'].iloc[0]})")
+ax_basis.set_xlabel("API record date (UTC)")
+ax_basis.set_title("Observed Waha basis differential in the requested window")
+plt.tight_layout()
+plt.show()
+
+summary = basis["Waha_Basis"].describe()[["count", "mean", "std", "min", "max"]]
+print("Descriptive basis statistics for this execution:")
+print(summary.to_string())"""
+
+CRACK_INTRO = """# Crude-to-Diesel Crack Spread with Explicit Unit Conversion
+
+This notebook compares API-timestamped WTI (`WTI_USD`) and Ultra-Low Sulfur Diesel /
+Heating Oil (`HEATING_OIL_USD`) records returned by OilPriceAPI, explicitly converting
+per-gallon product quotes to USD/barrel (x 42 US gallons/barrel) before calculating the
+1:1 diesel crack spread. It is an educational analysis, not a trading signal or
+investment recommendation.
+
+- SDK: `oilpriceapi[pandas]==1.17.0`
+- Authentication: Kaggle Secrets label `OILPRICEAPI_KEY`
+- Access: latest prices work on every plan. Historical prices need a paid plan or
+  active trial; on other accounts the history request returns HTTP 402 and the
+  notebook shows the latest-price context, the API's explanation, and the
+  [pricing page](https://www.oilpriceapi.com/pricing?utm_source=kaggle&utm_medium=notebook&utm_campaign=history_gate).
+- Video walkthrough: [Python crack spread calculation](https://youtu.be/yZWoZxkzjkk)
+- Server-calculated spreads with per-leg `benchmark_basis`: [API documentation](https://docs.oilpriceapi.com)
+- [Reviewed product facts](https://api.oilpriceapi.com/product-facts.json) (contract 2026-07-18)
+- [Data usage policy](https://www.oilpriceapi.com/legal/data-usage)
+
+Latest available values include API timestamps. Cadence, history depth, and access
+vary by source, market hours, dataset, and account entitlement. Stored outputs are
+cleared in the repository copy; every public result must show its execution time."""
+
+CRACK_FETCH = """api_key = get_api_key()
+with OilPriceAPI(api_key=api_key, timeout=30, max_retries=1, enable_telemetry=False) as client:
+    wti_latest, wti_records, history_notice = fetch_symbol(client, "WTI_USD")
+    ho_latest, ho_records, ho_notice = fetch_symbol(client, "HEATING_OIL_USD")
+
+history_notice = history_notice or ho_notice
+HISTORY_AVAILABLE = history_notice is None
+print_context([wti_latest, ho_latest], [wti_records, ho_records])
+if history_notice:
+    print()
+    print(history_notice)"""
+
+CRACK_ANALYSIS = """GALLONS_PER_BARREL = 42.0
+wti = history_frame(wti_records).rename(columns={"price": "WTI_bbl"})
+ho = history_frame(ho_records).rename(columns={"price": "ULSD_raw"})
+
+for label, frame in (("WTI", wti), ("HeatingOil", ho)):
+    if frame["currency"].nunique() != 1 or frame["unit"].nunique() != 1:
+        raise NotebookDataError(f"MIXED_UNITS: {label} records cannot be compared safely.")
+
+if wti["currency"].iloc[0] != ho["currency"].iloc[0]:
+    raise NotebookDataError("INCOMPATIBLE_CURRENCY: explicit FX conversion is required.")
+
+ho_unit = str(ho["unit"].iloc[0]).lower()
+if ho_unit in {"gallon", "gal", "usd/gal"}:
+    ho["ULSD_bbl"] = ho["ULSD_raw"] * GALLONS_PER_BARREL
+    conversion_note = "Converted product from USD/gallon to USD/barrel (* 42)."
+elif ho_unit in {"barrel", "bbl", "usd/bbl"}:
+    ho["ULSD_bbl"] = ho["ULSD_raw"]
+    conversion_note = "Product already reported in USD/barrel."
+else:
+    raise NotebookDataError(f"INCOMPATIBLE_UNITS: unsupported product unit {ho_unit!r}.")
+
+crack = wti[["WTI_bbl"]].join(ho[["ULSD_bbl"]], how="inner")
+if crack.empty:
+    raise NotebookDataError("EMPTY_RESPONSE: no aligned API dates were returned.")
+crack["Diesel_Crack_bbl"] = crack["ULSD_bbl"] - crack["WTI_bbl"]
+
+print(conversion_note)
+print(f"Aligned API dates: {len(crack)}")
+print(f"Last aligned API date: {crack.index.max().date()}")
+print(crack.tail().to_string())"""
+
+CRACK_PLOT = """fig, (ax_price, ax_crack) = plt.subplots(2, 1, figsize=(12, 9), sharex=True)
+ax_price.plot(crack.index, crack["WTI_bbl"], label="WTI (USD/barrel)", linewidth=2)
+ax_price.plot(crack.index, crack["ULSD_bbl"], label="Heating Oil / ULSD (USD/barrel)", linewidth=2)
+ax_price.set_ylabel("Price (USD/barrel)")
+ax_price.set_title("WTI vs. Heating Oil / ULSD (barrel-equivalent) by API timestamp")
+ax_price.legend()
+
+ax_crack.plot(crack.index, crack["Diesel_Crack_bbl"], color="#1d4ed8", linewidth=2)
+ax_crack.axhline(0, color="#4b5563", linestyle="--", linewidth=1)
+ax_crack.set_ylabel("1:1 Diesel Crack (USD/barrel)")
+ax_crack.set_xlabel("API record date (UTC)")
+ax_crack.set_title("Observed 1:1 crude-to-diesel crack spread in the requested window")
+plt.tight_layout()
+plt.show()
+
+summary = crack["Diesel_Crack_bbl"].describe()[["count", "mean", "std", "min", "max"]]
+print("Descriptive crack spread statistics for this execution:")
+print(summary.to_string())"""
+
+
 NOTEBOOKS = {
     "01_wti_brent_spread_analysis.ipynb": notebook(
         "oilpriceapi-wti-vs-brent",
@@ -401,6 +563,62 @@ NOTEBOOKS = {
             code("technical-plot", needs_history(TECHNICAL_PLOT)),
             markdown(
                 "technical-resources",
+                "## Sources and limitations\n\n"
+                "The request method, execution time, API timestamp field, source, currency, and unit are shown above. "
+                "See the [reviewed product facts](https://api.oilpriceapi.com/product-facts.json), "
+                "[API docs](https://docs.oilpriceapi.com/), and "
+                "[data usage policy](https://www.oilpriceapi.com/legal/data-usage).",
+            ),
+        ],
+    ),
+    "03_waha_henry_hub_gas_basis.ipynb": notebook(
+        "oilpriceapi-waha-henry-hub-gas-basis",
+        "Permian Waha vs. Henry Hub Natural Gas Basis",
+        [
+            markdown("waha-intro", WAHA_INTRO),
+            markdown("waha-install-heading", "## Install and execution context"),
+            code("waha-install", INSTALL_CELL),
+            code("waha-imports", IMPORT_CELL),
+            code("waha-support", SUPPORT_SOURCE),
+            markdown("waha-recovery", RECOVERY_MARKDOWN),
+            code("waha-recovery-tests", RECOVERY_ASSERTIONS),
+            markdown("waha-fetch-heading", "## Fetch strict API-timestamped records"),
+            code("waha-fetch-helpers", FETCH_HELPERS),
+            code("waha-fetch", WAHA_FETCH),
+            markdown("waha-analysis-heading", "## Align by API date and calculate Waha basis"),
+            code("waha-analysis", needs_history(WAHA_ANALYSIS)),
+            markdown("waha-chart-heading", "## Visualize the requested sample"),
+            code("waha-plot", needs_history(WAHA_PLOT)),
+            markdown(
+                "waha-resources",
+                "## Sources and limitations\n\n"
+                "The request method, execution time, API timestamp field, source, currency, and unit are shown above. "
+                "See the [reviewed product facts](https://api.oilpriceapi.com/product-facts.json), "
+                "[API docs](https://docs.oilpriceapi.com/), and "
+                "[data usage policy](https://www.oilpriceapi.com/legal/data-usage).",
+            ),
+        ],
+    ),
+    "04_crude_to_diesel_crack_spread_context.ipynb": notebook(
+        "oilpriceapi-crude-diesel-crack-spread",
+        "Crude-to-Diesel Crack Spread with Explicit Unit Conversion",
+        [
+            markdown("crack-intro", CRACK_INTRO),
+            markdown("crack-install-heading", "## Install and execution context"),
+            code("crack-install", INSTALL_CELL),
+            code("crack-imports", IMPORT_CELL),
+            code("crack-support", SUPPORT_SOURCE),
+            markdown("crack-recovery", RECOVERY_MARKDOWN),
+            code("crack-recovery-tests", RECOVERY_ASSERTIONS),
+            markdown("crack-fetch-heading", "## Fetch strict API-timestamped records"),
+            code("crack-fetch-helpers", FETCH_HELPERS),
+            code("crack-fetch", CRACK_FETCH),
+            markdown("crack-analysis-heading", "## Convert units explicitly and calculate 1:1 diesel crack"),
+            code("crack-analysis", needs_history(CRACK_ANALYSIS)),
+            markdown("crack-chart-heading", "## Visualize the requested sample"),
+            code("crack-plot", needs_history(CRACK_PLOT)),
+            markdown(
+                "crack-resources",
                 "## Sources and limitations\n\n"
                 "The request method, execution time, API timestamp field, source, currency, and unit are shown above. "
                 "See the [reviewed product facts](https://api.oilpriceapi.com/product-facts.json), "
